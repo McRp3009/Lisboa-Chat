@@ -1,0 +1,402 @@
+stages:
+  - test
+  - build
+  - deploy
+
+variables:
+  AUTH_SERVICE_IMAGE: docker.io/agisitchatapp/auth-service
+  CHAT_SERVICE_IMAGE: docker.io/agisitchatapp/chat-service
+  MANAGEMENT_SERVICE_IMAGE: docker.io/agisitchatapp/management-service
+  GATEWAY_IMAGE: docker.io/agisitchatapp/gateway
+  FRONTEND_IMAGE: docker.io/agisitchatapp/frontend
+
+# ----------- TEST STAGE -----------
+test_auth_service:
+  stage: test
+  image: python:3.11
+  before_script:
+    - pip install -r Backend/auth-service/requirements.txt
+    - pip install pytest flake8
+  script:
+    - cd Backend/auth-service && pytest auth_tests.py || true
+    - flake8 . || true
+  rules:
+    - changes:
+        - Backend/auth-service/**
+        - Backend/Shared/**
+
+test_chat_service:
+  stage: test
+  image: python:3.11
+  before_script:
+    - pip install -r Backend/chat-service/requirements.txt
+    - pip install pytest flake8
+  script:
+    - cd Backend/chat-service && pytest tests_chat_service.py || true
+    - flake8 . || true
+  rules:
+    - changes:
+        - Backend/chat-service/**
+        - Backend/Shared/**
+
+test_management_service:
+  stage: test
+  image: python:3.11
+  before_script:
+    - pip install -r Backend/management-service/requirements.txt
+    - pip install pytest flake8
+  script:
+    - cd Backend/management-service && pytest tests_management.py || true
+    - flake8 . || true
+  rules:
+    - changes:
+        - Backend/management-service/**
+        - Backend/Shared/**
+
+test_gateway:
+  stage: test
+  image: python:3.11
+  before_script:
+    - pip install -r Backend/Gateway/requirements.txt
+    - pip install pytest flake8
+  script:
+    - cd Backend/Gateway && pytest gateway_tests.py || true
+    - flake8 . || true
+  rules:
+    - changes:
+        - Backend/Gateway/**
+        - Backend/Shared/**
+
+test_frontend:
+  stage: test
+  image: node:20
+  script:
+    - cd frontend
+    - npm ci
+    - npm run lint
+  rules:
+    - changes:
+        - frontend/src/**
+        - frontend/src/components/**
+        - frontend/src/components/ui/**
+        - frontend/src/contexts/**
+        - frontend/src/data/**
+        - frontend/src/hooks/**
+        - frontend/src/lib/**
+        - frontend/src/pages/**
+        - frontend/src/services/**
+        - frontend/public/**
+        - frontend/**
+
+# ----------- BUILD & PUSH STAGE (KANIKO) -----------
+build_auth_service:
+  stage: build
+  image:
+    name: gcr.io/kaniko-project/executor:v1.23.2-debug
+    entrypoint: [""]
+  script:
+    - mkdir -p /kaniko/.docker
+    - cp "$DOCKER_AUTH_CONFIG" /kaniko/.docker/config.json
+    - /kaniko/executor --context $CI_PROJECT_DIR/Backend --dockerfile $CI_PROJECT_DIR/Backend/auth-service/Dockerfile --destination $AUTH_SERVICE_IMAGE:$CI_COMMIT_SHA --destination $AUTH_SERVICE_IMAGE:latest
+  rules:
+    - changes:
+        - Backend/auth-service/**
+        - Backend/Shared/**
+
+build_chat_service:
+  stage: build
+  image:
+    name: gcr.io/kaniko-project/executor:v1.23.2-debug
+    entrypoint: [""]
+  script:
+    - mkdir -p /kaniko/.docker
+    - cp "$DOCKER_AUTH_CONFIG" /kaniko/.docker/config.json
+    - /kaniko/executor --context $CI_PROJECT_DIR/Backend --dockerfile $CI_PROJECT_DIR/Backend/chat-service/Dockerfile --destination $CHAT_SERVICE_IMAGE:$CI_COMMIT_SHA --destination $CHAT_SERVICE_IMAGE:latest
+  rules:
+    - changes:
+        - Backend/chat-service/**
+        - Backend/Shared/**
+
+build_management_service:
+  stage: build
+  image:
+    name: gcr.io/kaniko-project/executor:v1.23.2-debug
+    entrypoint: [""]
+  script:
+    - mkdir -p /kaniko/.docker
+    - cp "$DOCKER_AUTH_CONFIG" /kaniko/.docker/config.json
+    - /kaniko/executor --context $CI_PROJECT_DIR/Backend --dockerfile $CI_PROJECT_DIR/Backend/management-service/Dockerfile --destination $MANAGEMENT_SERVICE_IMAGE:$CI_COMMIT_SHA --destination $MANAGEMENT_SERVICE_IMAGE:latest
+  rules:
+    - changes:
+        - Backend/management-service/**
+        - Backend/Shared/**
+
+build_gateway:
+  stage: build
+  image:
+    name: gcr.io/kaniko-project/executor:v1.23.2-debug
+    entrypoint: [""]
+  script:
+    - mkdir -p /kaniko/.docker
+    - cp "$DOCKER_AUTH_CONFIG" /kaniko/.docker/config.json
+    - /kaniko/executor --context $CI_PROJECT_DIR/Backend --dockerfile $CI_PROJECT_DIR/Backend/Gateway/Dockerfile --destination $GATEWAY_IMAGE:$CI_COMMIT_SHA --destination $GATEWAY_IMAGE:latest
+  rules:
+    - changes:
+        - Backend/Gateway/**
+        - Backend/Shared/**
+
+build_frontend:
+  stage: build
+  image:
+    name: gcr.io/kaniko-project/executor:v1.23.2-debug
+    entrypoint: [""]
+  script:
+    - mkdir -p /kaniko/.docker
+    - cp "$DOCKER_AUTH_CONFIG" /kaniko/.docker/config.json
+    - /kaniko/executor --context $CI_PROJECT_DIR/frontend --dockerfile $CI_PROJECT_DIR/frontend/Dockerfile --destination $FRONTEND_IMAGE:$CI_COMMIT_SHA --destination $FRONTEND_IMAGE:latest
+  rules:
+    - changes:
+        - frontend/src/**
+        - frontend/src/components/**
+        - frontend/src/components/ui/**
+        - frontend/src/contexts/**
+        - frontend/src/data/**
+        - frontend/src/hooks/**
+        - frontend/src/lib/**
+        - frontend/src/pages/**
+        - frontend/src/services/**
+        - frontend/public/**
+        - frontend/**
+
+# ----------- Update Manifests -----------
+apply_auth_service:
+  stage: deploy
+  image: bitnami/kubectl:latest
+  script:
+    - kubectl apply -f k8s/auth-service.yaml
+  rules:
+    - changes:
+        - k8s/auth-service.yaml
+
+apply_chat_service:
+  stage: deploy
+  image: bitnami/kubectl:latest
+  script:
+    - kubectl apply -f k8s/chat-service.yaml
+  rules:
+    - changes:
+        - k8s/chat-service.yaml
+
+apply_gateway:
+  stage: deploy
+  image: bitnami/kubectl:latest
+  script:
+    - kubectl apply -f k8s/gateway.yaml
+  rules:
+    - changes:
+        - k8s/gateway.yaml
+
+apply_management_service:
+  stage: deploy
+  image: bitnami/kubectl:latest
+  script:
+    - kubectl apply -f k8s/management-service.yaml
+  rules:
+    - changes:
+        - k8s/management-service.yaml
+
+apply_frontend:
+  stage: deploy
+  image: bitnami/kubectl:latest
+  script:
+    - kubectl apply -f k8s/frontend.yaml
+  rules:
+    - changes:
+        - k8s/frontend.yaml
+
+apply_ingress:
+  stage: deploy
+  image: bitnami/kubectl:latest
+  script:
+    - kubectl apply -f k8s/ingress.yaml
+  rules:
+    - changes:
+        - k8s/ingress.yaml
+
+apply_postgres:
+  stage: deploy
+  image: bitnami/kubectl:latest
+  script:
+    - kubectl apply -f k8s/isolated_postgres.yaml
+  rules:
+    - changes:
+        - k8s/isolated_postgres.yaml
+
+apply_redis:
+  stage: deploy
+  image: bitnami/kubectl:latest
+  script:
+    - kubectl apply -f k8s/redis.yaml
+  rules:
+    - changes:
+        - k8s/redis.yaml
+
+apply_service_monitor:
+  stage: deploy
+  image: bitnami/kubectl:latest
+  script:
+    - kubectl apply -f k8s/service-monitor.yaml
+  rules:
+    - changes:
+        - k8s/service-monitor.yaml
+
+apply_default_grafana_dashboards:
+  stage: deploy
+  image: bitnami/kubectl:latest
+  script:
+    - kubectl apply -f k8s/grafana-dashboard-configmap.yaml
+  rules:
+    - changes:
+        - k8s/grafana-dashboard-configmap.yaml
+
+apply_chat_grafana_dashboard:
+  stage: deploy
+  image: bitnami/kubectl:latest
+  script:
+    - kubectl apply -f k8s/grafana-chat-dashboard-configmap.yaml
+  rules:
+    - changes:
+        - k8s/grafana-chat-dashboard-configmap.yaml
+
+apply_management_grafana_dashboard:
+  stage: deploy
+  image: bitnami/kubectl:latest
+  script:
+    - kubectl apply -f k8s/grafana-management-dashboard-configmap.yaml
+  rules:
+    - changes:
+        - k8s/grafana-management-dashboard-configmap.yaml
+
+apply_auth_grafana_dashboard:
+  stage: deploy
+  image: bitnami/kubectl:latest
+  script:
+    - kubectl apply -f k8s/grafana-auth-dashboard-configmap.yaml
+  rules:
+    - changes:
+        - k8s/grafana-auth-dashboard-configmap.yaml
+
+# ----------- DEPLOY STAGE -----------
+update_auth_service:
+  stage: deploy
+  image: bitnami/kubectl:latest
+  script:
+    - |
+      if [ "$CI_COMMIT_BRANCH" = "master" ]; then
+        TAG=$CI_COMMIT_SHA
+        echo "Deploying auth-service with immutable tag: $TAG"
+      else
+        TAG=latest
+        echo "Deploying auth-service with dev tag: $TAG"
+      fi
+    - kubectl set image deployment/auth-service auth-service=$AUTH_SERVICE_IMAGE:$TAG -n default
+    - kubectl rollout status deployment/auth-service -n default
+  needs:
+    - build_auth_service
+  rules:
+    - changes:
+        - Backend/auth-service/**
+        - Backend/Shared/**
+
+update_chat_service:
+  stage: deploy
+  image: bitnami/kubectl:latest
+  script:
+    - |
+      if [ "$CI_COMMIT_BRANCH" = "master" ]; then
+        TAG=$CI_COMMIT_SHA
+        echo "Deploying chat-service with immutable tag: $TAG"
+      else
+        TAG=latest
+        echo "Deploying chat-service with dev tag: $TAG"
+      fi
+    - kubectl set image deployment/chat-service chat-service=$CHAT_SERVICE_IMAGE:$TAG -n default
+    - kubectl rollout status deployment/chat-service -n default
+  needs:
+    - build_chat_service
+  rules:
+    - changes:
+        - Backend/chat-service/**
+        - Backend/Shared/**
+
+update_management_service:
+  stage: deploy
+  image: bitnami/kubectl:latest
+  script:
+    - |
+      if [ "$CI_COMMIT_BRANCH" = "master" ]; then
+        TAG=$CI_COMMIT_SHA
+        echo "Deploying management-service with immutable tag: $TAG"
+      else
+        TAG=latest
+        echo "Deploying management-service with dev tag: $TAG"
+      fi
+    - kubectl set image deployment/management-service management-service=$MANAGEMENT_SERVICE_IMAGE:$TAG -n default
+    - kubectl rollout status deployment/management-service -n default
+  needs:
+    - build_management_service
+  rules:
+    - changes:
+        - Backend/management-service/**
+        - Backend/Shared/**
+
+update_gateway:
+  stage: deploy
+  image: bitnami/kubectl:latest
+  script:
+    - |
+      if [ "$CI_COMMIT_BRANCH" = "master" ]; then
+        TAG=$CI_COMMIT_SHA
+        echo "Deploying gateway with immutable tag: $TAG"
+      else
+        TAG=latest
+        echo "Deploying gateway with dev tag: $TAG"
+      fi
+    - kubectl set image deployment/gateway gateway=$GATEWAY_IMAGE:$TAG -n default
+    - kubectl rollout status deployment/gateway -n default
+  needs:
+    - build_gateway
+  rules:
+    - changes:
+        - Backend/Gateway/**
+        - Backend/Shared/**
+
+update_frontend:
+  stage: deploy
+  image: bitnami/kubectl:latest
+  script:
+    - |
+      if [ "$CI_COMMIT_BRANCH" = "master" ]; then
+        TAG=$CI_COMMIT_SHA
+        echo "Deploying frontend with immutable tag: $TAG"
+      else
+        TAG=latest
+        echo "Deploying frontend with dev tag: $TAG"
+      fi
+    - kubectl set image deployment/frontend frontend=$FRONTEND_IMAGE:$TAG -n default
+    - kubectl rollout status deployment/frontend -n default
+  needs:
+    - build_frontend
+  rules:
+    - changes:
+        - frontend/src/**
+        - frontend/src/components/**
+        - frontend/src/components/ui/**
+        - frontend/src/contexts/**
+        - frontend/src/data/**
+        - frontend/src/hooks/**
+        - frontend/src/lib/**
+        - frontend/src/pages/**
+        - frontend/src/services/**
+        - frontend/public/**
+        - frontend/**

@@ -1,0 +1,120 @@
+---
+- name: Deploy Prometheus + Grafana
+  hosts: master
+  become: true
+  vars:
+    kubeconfig: /etc/kubernetes/admin.conf
+    monitoring_namespace: default
+    grafana_admin_pass: admin
+    grafana_domain: grafana.local
+    k8s_local_path: "../k8s"
+    k8s_remote_path: "/home/ubuntu/k8s"
+  
+  tasks:
+    - name: Install Helm
+      shell: curl https://raw.githubusercontent.com/helm/helm/main/scripts/get-helm-3 | bash
+      args:
+        creates: /usr/local/bin/helm
+    
+    - name: Ensure monitoring namespace exists
+      shell: kubectl create namespace {{ monitoring_namespace }} --dry-run=client -o yaml | kubectl apply -f -
+      args:
+        creates: /var/run/kubernetes/namespace_{{ monitoring_namespace }}.txt
+      environment:
+        KUBECONFIG: "{{ kubeconfig }}"
+    
+    - name: Add Prometheus community Helm repo
+      command: helm repo add prometheus-community https://prometheus-community.github.io/helm-charts
+      environment:
+        KUBECONFIG: "{{ kubeconfig }}"
+    
+    - name: Update Helm repos
+      command: helm repo update
+      environment:
+        KUBECONFIG: "{{ kubeconfig }}"
+    
+    - name: Copy custom values.ymal for monitoring
+      copy:
+        src: "{{ k8s_local_path }}/monitoring-values.yaml"
+        dest: "{{ k8s_remote_path }}/monitoring-values.yaml"
+        mode: "0644"
+
+    - name: Install kube-prometheus-stack custom values
+      command: >
+        helm install prometheus prometheus-community/kube-prometheus-stack
+        --namespace {{ monitoring_namespace }}
+        -f {{ k8s_remote_path }}/monitoring-values.yaml
+      args:
+        creates: /var/run/kubernetes/prometheus_installed.txt
+      environment:
+        KUBECONFIG: "{{ kubeconfig }}"
+
+    - name: Copy Grafana default dashboard ConfigMap
+      copy:
+        src: "{{ k8s_local_path }}/grafana-dashboard-configmap.yaml"
+        dest: "{{ k8s_remote_path }}/"
+        mode: "0644"
+
+    - name: Apply Grafana default dashboard ConfigMap in cluster
+      command: kubectl apply -f {{ k8s_remote_path }}/grafana-dashboard-configmap.yaml
+      environment:
+        KUBECONFIG: "{{ kubeconfig }}"
+
+    - name: Copy Grafana Auth Service dashboard ConfigMap
+      copy:
+        src: "{{ k8s_local_path }}/grafana-auth-dashboard-configmap.yaml"
+        dest: "{{ k8s_remote_path }}/"
+        mode: "0644"
+
+    - name: Apply Grafana Auth Service dashboard ConfigMap in cluster
+      command: kubectl apply -f {{ k8s_remote_path }}/grafana-auth-dashboard-configmap.yaml
+      environment:
+        KUBECONFIG: "{{ kubeconfig }}"
+
+    - name: Copy Grafana Chat Service dashboard ConfigMap
+      copy:
+        src: "{{ k8s_local_path }}/grafana-chat-dashboard-configmap.yaml"
+        dest: "{{ k8s_remote_path }}/"
+        mode: "0644"
+
+    - name: Apply Grafana Chat Service dashboard ConfigMap in cluster
+      command: kubectl apply -f {{ k8s_remote_path }}/grafana-chat-dashboard-configmap.yaml
+      environment:
+        KUBECONFIG: "{{ kubeconfig }}"
+
+    - name: Copy Grafana Management Service dashboard ConfigMap
+      copy:
+        src: "{{ k8s_local_path }}/grafana-management-dashboard-configmap.yaml"
+        dest: "{{ k8s_remote_path }}/"
+        mode: "0644"
+
+    - name: Apply Grafana Management Service dashboard ConfigMap in cluster
+      command: kubectl apply -f {{ k8s_remote_path }}/grafana-management-dashboard-configmap.yaml
+      environment:
+        KUBECONFIG: "{{ kubeconfig }}"
+
+    - name: Copy service-monitor.yaml
+      copy:
+        src: "{{ k8s_local_path }}/service-monitor.yaml"
+        dest: "{{ k8s_remote_path }}/service-monitor.yaml"
+        mode: "0644" 
+
+    - name: Apply service-monitor.yaml in cluster
+      command: kubectl apply -f {{ k8s_remote_path }}/service-monitor.yaml
+      environment:
+        KUBECONFIG: "{{ kubeconfig }}"
+
+    - name: Restart Grafana deployment
+      command: kubectl rollout restart deployment prometheus-grafana -n default
+      environment:
+        KUBECONFIG: "{{ kubeconfig }}"
+
+    - name: Restart Prometheus Operator deployment
+      command: kubectl rollout restart deployment prometheus-kube-prometheus-operator -n default
+      environment:
+        KUBECONFIG: "{{ kubeconfig }}"
+
+    - name: Restart Prometheus StatefulSet
+      command: kubectl rollout restart statefulset prometheus-prometheus-kube-prometheus-prometheus -n default
+      environment:
+        KUBECONFIG: "{{ kubeconfig }}"

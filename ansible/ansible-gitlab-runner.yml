@@ -1,0 +1,35 @@
+- name: Install GitLab Runner in Kubernetes via Helm
+  hosts: master
+  become: true
+  tasks:
+    - name: Copy runner values file to master
+      copy:
+        src: gitlab-runner-values.yml
+        dest: /tmp/gitlab-runner-values.yml
+
+    - name: Create GitLab Runner secret with authentication token
+      shell: |
+        kubectl create secret generic gitlab-runner-secret \
+          --from-literal=runner-token=glrt-t3_1haHrpyxszCKwrvRjC1J \
+          -n default || true
+
+    - name: Add GitLab Helm repo
+      shell: helm repo add gitlab https://charts.gitlab.io && helm repo update
+
+    - name: Install GitLab Runner
+      shell: helm upgrade --install gitlab-runner -n default \
+        -f /tmp/gitlab-runner-values.yml gitlab/gitlab-runner
+      args:
+        creates: /etc/kubernetes/gitlab-runner-installed.txt
+
+    - name: Mark runner as installed
+      file:
+        path: /etc/kubernetes/gitlab-runner-installed.txt
+        state: touch
+
+    - name: Wait for GitLab Runner deployment to be ready
+      shell: kubectl rollout status deployment/gitlab-runner -n default
+      register: rollout_status
+      retries: 30
+      delay: 10
+      until: rollout_status.rc == 0

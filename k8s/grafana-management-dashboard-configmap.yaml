@@ -1,0 +1,125 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: grafana-management-dashboard
+  labels:
+    grafana_dashboard: "1"
+    app.kubernetes.io/name: grafana
+    app.kubernetes.io/instance: prometheus
+    app.kubernetes.io/component: grafana
+    app.kubernetes.io/part-of: kube-prometheus-stack
+data:
+  management-dashboard.json: |
+    {
+      "id": null,
+      "title": "Management Service Dashboard",
+      "tags": ["management", "microservices", "monitoring"],
+      "style": "dark",
+      "timezone": "browser",
+      "panels": [
+        {
+          "id": 1,
+          "title": "Management Service Uptime",
+          "type": "stat",
+          "targets": [
+            { "expr": "management_service_uptime_seconds", "legendFormat": "Uptime (s)" }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "s",
+              "color": { "mode": "thresholds" },
+              "thresholds": { "steps": [ { "color": "red", "value": 0 }, { "color": "green", "value": 1 } ] }
+            }
+          },
+          "gridPos": { "h": 6, "w": 8, "x": 0, "y": 0 }
+        },
+        {
+          "id": 2,
+          "title": "Database Connectivity",
+          "type": "stat",
+          "targets": [
+            { "expr": "management_service_database_connected", "legendFormat": "DB Connected" }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "short",
+              "color": { "mode": "thresholds" },
+              "thresholds": { "steps": [ { "color": "red", "value": 0 }, { "color": "green", "value": 1 } ] }
+            }
+          },
+          "gridPos": { "h": 6, "w": 8, "x": 8, "y": 0 }
+        },
+        {
+          "id": 3,
+          "title": "Health Status",
+          "type": "stat",
+          "targets": [
+            { "expr": "management_service_health_status", "legendFormat": "Health" }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "short",
+              "color": { "mode": "thresholds" },
+              "thresholds": { "steps": [ { "color": "red", "value": 0 }, { "color": "green", "value": 1 } ] }
+            }
+          },
+          "gridPos": { "h": 6, "w": 8, "x": 16, "y": 0 }
+        },
+        {
+          "id": 4,
+          "title": "Total Conversations",
+          "type": "stat",
+          "targets": [
+            { "expr": "management_service_total_conversations", "legendFormat": "Conversations" }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "short",
+              "color": { "mode": "thresholds" },
+              "thresholds": { "steps": [ { "color": "red", "value": 0 }, { "color": "green", "value": 1 } ] }
+            }
+          },
+          "gridPos": { "h": 6, "w": 8, "x": 0, "y": 6 }
+        },
+        {
+          "id": 5,
+          "title": "Conversations Created",
+          "type": "stat",
+          "targets": [
+            { "expr": "management_service_conversations_created_total", "legendFormat": "Created" }
+          ],
+          "fieldConfig": {
+            "defaults": { "unit": "short" }
+          },
+          "gridPos": { "h": 6, "w": 8, "x": 8, "y": 6 }
+        },
+        {
+          "id": 6,
+          "title": "Failed Conversation Creations",
+          "type": "stat",
+          "targets": [
+            { "expr": "management_service_failed_conversation_creations_total", "legendFormat": "Failed" }
+          ],
+          "fieldConfig": {
+            "defaults": { "unit": "short" }
+          },
+          "gridPos": { "h": 6, "w": 8, "x": 16, "y": 6 }
+        },
+        {
+          "id": 7,
+          "title": "Conversation Creation Latency (p95)",
+          "type": "graph",
+          "targets": [
+            { "expr": "histogram_quantile(0.95, sum(rate(management_service_conversation_creation_latency_seconds_bucket[5m])) by (le))", "legendFormat": "p95 latency (s)" }
+          ],
+          "yAxes": [
+            { "label": "Seconds", "min": 0 }
+          ],
+          "gridPos": { "h": 8, "w": 24, "x": 0, "y": 12 }
+        }
+      ],
+      "time": { "from": "now-1h", "to": "now" },
+      "refresh": "30s",
+      "schemaVersion": 27,
+      "version": 1
+    }

@@ -1,0 +1,78 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: gateway
+spec:
+  type: ClusterIP
+  ports:
+    - port: 8000
+      targetPort: 8000
+  selector:
+    app: gateway
+
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: gateway
+spec:
+  replicas: 4
+  selector:
+    matchLabels:
+      app: gateway
+  template:
+    metadata:
+      labels:
+        app: gateway
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "8000"
+        prometheus.io/path: "/metrics"
+    spec:
+      affinity:
+          nodeAffinity:
+            requiredDuringSchedulingIgnoredDuringExecution:
+              nodeSelectorTerms:
+                - matchExpressions:
+                    - key: dedicated
+                      operator: NotIn
+                      values:
+                        - authdb
+                        - chatdb
+                        - managementdb
+      initContainers:
+        - name: wait-for-backend
+          image: busybox
+          command:
+            - sh
+            - -c
+            - |
+              until nc -z chat-service 8002 && nc -z auth-service 8001 && nc -z management-service 8003 && nc -z redis 6379; do
+                echo "Waiting for chat-service, auth-service, management-service, and redis...";
+                sleep 2;
+              done
+      containers:
+        - name: gateway
+          image: agisitchatapp/gateway:latest
+          ports:
+            - containerPort: 8000
+          env:
+            - name: DATABASE_URL
+              value: postgresql://chatuser:chatpass@postgres.default.svc.cluster.local:5432/chatdb
+            - name: AUTH_SERVICE_URL
+              value: http://auth-service:8001
+            - name: CHAT_SERVICE_URL
+              value: http://chat-service:8002
+            - name: MANAGEMENT_SERVICE_URL
+              value: http://management-service:8003
+            - name: REDIS_URL
+              value: redis://redis:6379
+            - name: PORT
+              value: "8000"
+          resources:
+            requests:
+              memory: "256Mi"
+              cpu: "250m"
+            limits:
+              memory: "1Gi"
+              cpu: "1000m"

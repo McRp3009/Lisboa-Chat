@@ -1,0 +1,79 @@
+---
+- name: Create Kubernetes cluster on master node
+  hosts: master
+  become: true
+  become_user: root
+  become_method: ansible.builtin.sudo
+  vars:
+    kubeconfig: /etc/kubernetes/admin.conf
+
+  pre_tasks:
+    - name: Pause briefly before starting
+      pause:
+        seconds: 10
+
+  tasks:
+    - name: Initialize the cluster
+      shell: kubeadm reset --force && kubeadm init --pod-network-cidr=10.244.0.0/16 --ignore-preflight-errors=NumCPU
+      args:
+        chdir: $HOME
+        creates: cluster_initialized.txt
+
+    - name: Create .kube directory
+      file:
+        path: $HOME/.kube
+        state: directory
+        mode: "0755"
+
+    - name: Copy admin.conf to user's kube config
+      copy:
+        src: /etc/kubernetes/admin.conf
+        dest: $HOME/.kube/config
+        remote_src: true
+        mode: "0644"
+
+    - name: Install Pod network (Calico)
+      command: kubectl apply -f https://docs.projectcalico.org/manifests/calico.yaml
+      args:
+        chdir: $HOME
+      environment:
+        KUBECONFIG: "{{ kubeconfig }}"
+
+    - name: Install NGINX Ingress Controller
+      command: kubectl apply -f https://raw.githubusercontent.com/kubernetes/ingress-nginx/controller-v1.13.3/deploy/static/provider/baremetal/deploy.yaml
+      environment:
+        KUBECONFIG: "{{ kubeconfig }}"
+
+    - name: Wait for Ingress Controller deployment to be available
+      command: kubectl wait --for=condition=available deployment/ingress-nginx-controller -n ingress-nginx --timeout=600s
+      environment:
+        KUBECONFIG: "{{ kubeconfig }}"
+      retries: 3
+      delay: 30
+
+    - name: Get NodePort information
+      command: kubectl get service ingress-nginx-controller -n ingress-nginx -o wide
+      register: ingress_service_info
+      environment:
+        KUBECONFIG: "{{ kubeconfig }}"
+
+    - name: Show Ingress Controller service info
+      debug:
+        msg: "{{ ingress_service_info.stdout_lines }}"
+ 
+    - name: Get the token for joining the worker nodes
+      command: kubeadm token create --print-join-command
+      register: kubernetes_join_command
+
+    - name: Show join command
+      debug:
+        msg: "{{ kubernetes_join_command.stdout }}"
+
+    - name: Copy join command to local file (on controller)
+      become: false
+      run_once: true
+      delegate_to: localhost
+      copy:
+        content: "{{ kubernetes_join_command.stdout_lines[0] }}"
+        dest: "/tmp/kubernetes_join_command"
+        mode: "0644"

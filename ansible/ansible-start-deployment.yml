@@ -1,0 +1,179 @@
+---
+- name: Label DB and Monitoring Nodes
+  hosts: master
+  become: true
+  vars:
+    authdb_node_name: "k8s-worker-1"
+    chatdb_node_name: "k8s-worker-2"
+    managementdb_node_name: "k8s-worker-3"
+    # monitoring_node_name: "k8s-worker-4"
+    kubeconfig: "/etc/kubernetes/admin.conf"
+  tasks:
+    - name: Label the Auth DB node
+      shell: kubectl label node {{ authdb_node_name }} dedicated=authdb --overwrite
+      environment:
+        KUBECONFIG: "{{ kubeconfig }}"
+      run_once: true
+
+    - name: Label the Chat DB node
+      shell: kubectl label node {{ chatdb_node_name }} dedicated=chatdb --overwrite
+      environment:
+        KUBECONFIG: "{{ kubeconfig }}"
+      run_once: true
+
+    - name: Label the Management DB node
+      shell: kubectl label node {{ managementdb_node_name }} dedicated=managementdb --overwrite
+      environment:
+        KUBECONFIG: "{{ kubeconfig }}"
+      run_once: true
+
+    # - name: Label the Monitoring node
+    #   shell: kubectl label node {{ monitoring_node_name }} dedicated=monitoring --overwrite
+    #   environment:
+    #     KUBECONFIG: "{{ kubeconfig }}"
+    #   run_once: true
+
+- name: Deploy Kubernetes Application
+  hosts: master
+  become: true
+  become_user: root
+  become_method: ansible.builtin.sudo
+  vars:
+    k8s_local_path: "../k8s"
+    k8s_remote_path: "/home/ubuntu/k8s"
+    kubeconfig: "/etc/kubernetes/admin.conf"
+    k8s_files:
+      - isolated-postgres.yaml
+      - redis.yaml
+      - auth-service.yaml
+      - chat-service.yaml
+      - frontend.yaml
+      - gateway.yaml
+      - management-service.yaml
+      - ingress.yaml
+
+  tasks:
+    - name: Create k8s directory on remote host
+      file:
+        path: "{{ k8s_remote_path }}"
+        state: directory
+        mode: "0755"
+
+    - name: Copy all Kubernetes YAML files to remote host
+      copy:
+        src: "{{ item }}"
+        dest: "{{ k8s_remote_path }}/"
+        mode: "0644"
+      loop: "{{ k8s_files | map('regex_replace', '^(.*)$', k8s_local_path + '/\\1') | list }}"
+
+- name: Set up storage directories on worker nodes
+  hosts: workers
+  become: true
+  tasks:
+    - name: Create postgres storage directory
+      file:
+        path: /opt/postgres-data
+        state: directory
+        mode: "0755"
+        owner: 999
+        group: 999
+
+    - name: Create redis storage directory
+      file:
+        path: /opt/redis-data
+        state: directory
+        mode: "0755"
+        owner: 999
+        group: 999
+
+- name: Apply Kubernetes Manifests
+  hosts: master
+  become: true
+  become_user: root
+  become_method: ansible.builtin.sudo
+  vars:
+    kubeconfig: "/etc/kubernetes/admin.conf"
+  tasks:
+    - name: Apply ConfigMaps first
+      command: kubectl apply -f /home/ubuntu/k8s/isolated-postgres.yaml
+      environment:
+        KUBECONFIG: "{{ kubeconfig }}"
+
+    - name: Apply Services and Deployments in order
+      command: kubectl apply -f /home/ubuntu/k8s/{{ item }}
+      loop:
+        - redis.yaml
+        - auth-service.yaml
+        - chat-service.yaml
+        - management-service.yaml
+        - gateway.yaml
+        - frontend.yaml
+      environment:
+        KUBECONFIG: "{{ kubeconfig }}"
+
+    - name: Wait for databases to be ready
+      shell: |
+        echo "Waiting for postgres and redis to be ready..."
+        kubectl wait --for=condition=Ready pod -l app=postgres --timeout=300s
+        kubectl wait --for=condition=Ready pod -l app=redis --timeout=300s
+      environment:
+        KUBECONFIG: "{{ kubeconfig }}"
+      register: db_wait_result
+      failed_when: db_wait_result.rc != 0 and 'timed out' not in db_wait_result.stderr
+
+    - name: Wait for Ingress NGINX pods to be ready
+      command: |
+        kubectl wait --for=condition=Ready pod -l app.kubernetes.io/name=ingress-nginx -n ingress-nginx --timeout=600s
+      environment:
+        KUBECONFIG: "{{ kubeconfig }}"
+
+    # - name: Delete ingress webhook validation temporarily
+    #   command: kubectl delete validatingwebhookconfiguration ingress-nginx-admission
+    #   environment:
+    #     KUBECONFIG: "{{ kubeconfig }}"
+    #   register: delete_webhook_result
+    #   failed_when: delete_webhook_result.rc != 0 and 'NotFound' not in delete_webhook_result.stderr
+
+    - name: Apply Ingress
+      command: kubectl apply -f /home/ubuntu/k8s/ingress.yaml
+      environment:
+        KUBECONFIG: "{{ kubeconfig }}"
+
+    # - name: Recreate ingress webhook validation
+    #   command: kubectl apply -f https://raw.githubusercontent.com/kubernetes/ingress-nginx/controller-v1.13.3/deploy/static/provider/baremetal/deploy.yaml
+    #   environment:
+    #     KUBECONFIG: "{{ kubeconfig }}"
+    #   register: recreate_webhook_result
+    #   failed_when: recreate_webhook_result.rc != 0 and 'AlreadyExists' not in recreate_webhook_result.stderr
+
+    - name: Verify ingress creation
+      command: kubectl get ingress
+      register: ingress_status
+      environment:
+        KUBECONFIG: "{{ kubeconfig }}"
+
+    - name: Show ingress status
+      debug:
+        msg: "{{ ingress_status.stdout_lines }}"
+
+    - name: Get ingress details
+      command: kubectl describe ingress chat-app-ingress
+      register: ingress_details
+      environment:
+        KUBECONFIG: "{{ kubeconfig }}"
+      ignore_errors: true
+
+    - name: Show ingress details
+      debug:
+        msg: "{{ ingress_details.stdout_lines }}"
+      when: ingress_details.rc == 0
+
+    - name: Show final pod status
+      command: kubectl get pods -o wide
+      register: final_pods
+      environment:
+        KUBECONFIG: "{{ kubeconfig }}"
+
+    - name: Display final status
+      debug:
+        msg: "{{ final_pods.stdout_lines }}"

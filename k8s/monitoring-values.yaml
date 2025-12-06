@@ -1,0 +1,60 @@
+grafana:
+  adminUser: admin
+  adminPassword: admin123
+  service:
+    type: NodePort
+    nodePort: 32000
+
+  ingress:
+    enabled: true
+    ingressClassName: nginx
+    hosts:
+      - grafana.local
+    paths:
+      - /
+
+  sidecar:
+    dashboards:
+      enabled: true
+      label: grafana_dashboard
+      searchNamespace: default
+  persistence:
+    enabled: false
+
+  affinity:
+    nodeAffinity:
+      requiredDuringSchedulingIgnoredDuringExecution:
+        nodeSelectorTerms:
+          - matchExpressions:
+              - key: dedicated
+                operator: NotIn
+                values:
+                  - authdb
+                  - chatdb
+                  - managementdb
+
+prometheus:
+  service:
+    type: NodePort
+    nodePort: 32090
+  prometheusSpec:
+    retention: 7d
+    scrapeInterval: 15s
+    resources:
+      requests:
+        memory: 512Mi
+        cpu: 200m
+    affinity:
+      nodeAffinity:
+        requiredDuringSchedulingIgnoredDuringExecution:
+          nodeSelectorTerms:
+            - matchExpressions:
+                - key: dedicated
+                  operator: NotIn
+                  values:
+                    - authdb
+                    - chatdb
+                    - managementdb
+
+alertmanager:
+  enabled: false

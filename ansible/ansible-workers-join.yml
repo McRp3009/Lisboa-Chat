@@ -1,0 +1,23 @@
+---
+- name: Join Worker Nodes to the Kubernetes Cluster
+  hosts: workers
+  become: true
+  gather_facts: true
+  tasks:
+    - name: Copy join command from Ansible host to the worker nodes.
+      copy:
+        src: /tmp/kubernetes_join_command
+        dest: /tmp/kubernetes_join_command
+        mode: "0644"
+
+    - name: Reset kubeadm on worker nodes
+      command: kubeadm reset -f
+      ignore_errors: true
+
+    - name: Restart kubelet
+      command: systemctl restart kubelet
+      ignore_errors: true
+
+    - name: Join the Worker nodes to the cluster.
+      command: sh /tmp/kubernetes_join_command
+      register: joined_or_not

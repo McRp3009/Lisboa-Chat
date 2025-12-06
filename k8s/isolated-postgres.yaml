@@ -1,0 +1,315 @@
+# Auth DB ConfigMap (init.sql)
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: auth-postgres-init
+data:
+  init.sql: |
+    -- Auth DB schema here
+    CREATE EXTENSION IF NOT EXISTS "uuid-ossp";
+
+    CREATE TABLE IF NOT EXISTS users (
+        id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+        username VARCHAR(255) UNIQUE NOT NULL,
+        password_hash VARCHAR(255) NOT NULL,
+        email VARCHAR(255) NOT NULL UNIQUE,
+        status VARCHAR(50) DEFAULT 'offline',
+        created_at TIMESTAMP DEFAULT NOW(),
+        last_seen TIMESTAMP
+    );
+
+
+# Chat DB ConfigMap (init.sql)
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: chat-postgres-init
+data:
+  init.sql: |
+    -- Chat DB schema here
+    CREATE EXTENSION IF NOT EXISTS "uuid-ossp";
+
+    CREATE TABLE IF NOT EXISTS conversation_messages (
+        id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+        conversation_id UUID NOT NULL,
+        sender_id UUID NOT NULL,
+        content TEXT NOT NULL,
+        timestamp TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+    );
+
+
+# Management DB ConfigMap (init.sql)
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: management-postgres-init
+data:
+  init.sql: |
+    -- Management DB schema here
+    CREATE EXTENSION IF NOT EXISTS "uuid-ossp";
+
+    CREATE TABLE IF NOT EXISTS conversations (
+        id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+        type VARCHAR(10) NOT NULL CHECK (type IN ('dm', 'group')),
+        name VARCHAR(255),
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+    );
+
+    CREATE TABLE IF NOT EXISTS conversation_members (
+      conversation_id UUID REFERENCES conversations(id) ON DELETE CASCADE,
+      user_id UUID NOT NULL,
+      joined_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+      last_read_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+      PRIMARY KEY (conversation_id, user_id)
+    );
+
+
+# Auth DB Service
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: auth-postgres
+spec:
+  ports:
+    - port: 5432
+  selector:
+    app: auth-postgres
+
+# Chat DB Service
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: chat-postgres
+spec:
+  ports:
+    - port: 5432
+  selector:
+    app: chat-postgres
+
+# Management DB Service
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: management-postgres
+spec:
+  ports:
+    - port: 5432
+  selector:
+    app: management-postgres
+
+# Auth DB Deployment
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: auth-postgres
+spec:
+  selector:
+    matchLabels:
+      app: auth-postgres
+  template:
+    metadata:
+      labels:
+        app: auth-postgres
+    spec:
+      nodeSelector:
+        dedicated: authdb
+      containers:
+        - name: postgres
+          image: postgres:13
+          env:
+            - name: POSTGRES_USER
+              value: authuser
+            - name: POSTGRES_PASSWORD
+              value: authpass
+            - name: POSTGRES_DB
+              value: authdb
+          ports:
+            - containerPort: 5432
+          volumeMounts:
+            - name: auth-postgres-storage
+              mountPath: /var/lib/postgresql/data
+            - name: auth-postgres-init
+              mountPath: /docker-entrypoint-initdb.d
+          resources:
+            requests:
+              memory: "1Gi"
+              cpu: "1000m"
+            limits:
+              memory: "3Gi"
+              cpu: "3000m"
+          readinessProbe:
+            exec:
+              command:
+                - pg_isready
+                - -U
+                - authuser
+                - -d
+                - authdb
+            initialDelaySeconds: 5
+            periodSeconds: 5
+          livenessProbe:
+            exec:
+              command:
+                - pg_isready
+                - -U
+                - authuser
+                - -d
+                - authdb
+            initialDelaySeconds: 30
+            periodSeconds: 10
+      volumes:
+        - name: auth-postgres-storage
+          hostPath:
+            path: /opt/auth-postgres-data
+            type: DirectoryOrCreate
+        - name: auth-postgres-init
+          configMap:
+            name: auth-postgres-init
+
+# Chat DB Deployment
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: chat-postgres
+spec:
+  selector:
+    matchLabels:
+      app: chat-postgres
+  template:
+    metadata:
+      labels:
+        app: chat-postgres
+    spec:
+      nodeSelector:
+        dedicated: chatdb
+      containers:
+        - name: postgres
+          image: postgres:13
+          env:
+            - name: POSTGRES_USER
+              value: chatuser
+            - name: POSTGRES_PASSWORD
+              value: chatpass
+            - name: POSTGRES_DB
+              value: chatdb
+          ports:
+            - containerPort: 5432
+          volumeMounts:
+            - name: chat-postgres-storage
+              mountPath: /var/lib/postgresql/data
+            - name: chat-postgres-init
+              mountPath: /docker-entrypoint-initdb.d
+          resources:
+            requests:
+              memory: "1Gi"
+              cpu: "1000m"
+            limits:
+              memory: "3Gi"
+              cpu: "3000m"
+          readinessProbe:
+            exec:
+              command:
+                - pg_isready
+                - -U
+                - chatuser
+                - -d
+                - chatdb
+            initialDelaySeconds: 5
+            periodSeconds: 5
+          livenessProbe:
+            exec:
+              command:
+                - pg_isready
+                - -U
+                - chatuser
+                - -d
+                - chatdb
+            initialDelaySeconds: 30
+            periodSeconds: 10
+      volumes:
+        - name: chat-postgres-storage
+          hostPath:
+            path: /opt/chat-postgres-data
+            type: DirectoryOrCreate
+        - name: chat-postgres-init
+          configMap:
+            name: chat-postgres-init
+
+# Management DB Deployment
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: management-postgres
+spec:
+  selector:
+    matchLabels:
+      app: management-postgres
+  template:
+    metadata:
+      labels:
+        app: management-postgres
+    spec:
+      nodeSelector:
+        dedicated: managementdb
+      containers:
+        - name: postgres
+          image: postgres:13
+          env:
+            - name: POSTGRES_USER
+              value: managementuser
+            - name: POSTGRES_PASSWORD
+              value: managementpass
+            - name: POSTGRES_DB
+              value: managementdb
+          ports:
+            - containerPort: 5432
+          volumeMounts:
+            - name: management-postgres-storage
+              mountPath: /var/lib/postgresql/data
+            - name: management-postgres-init
+              mountPath: /docker-entrypoint-initdb.d
+          resources:
+            requests:
+              memory: "1Gi"
+              cpu: "1000m"
+            limits:
+              memory: "3Gi"
+              cpu: "3000m"
+          readinessProbe:
+            exec:
+              command:
+                - pg_isready
+                - -U
+                - managementuser
+                - -d
+                - managementdb
+            initialDelaySeconds: 5
+            periodSeconds: 5
+          livenessProbe:
+            exec:
+              command:
+                - pg_isready
+                - -U
+                - managementuser
+                - -d
+                - managementdb
+            initialDelaySeconds: 30
+            periodSeconds: 10
+      volumes:
+        - name: management-postgres-storage
+          hostPath:
+            path: /opt/management-postgres-data
+            type: DirectoryOrCreate
+        - name: management-postgres-init
+          configMap:
+            name: management-postgres-init

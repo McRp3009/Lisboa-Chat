@@ -1,0 +1,7 @@
+---
+- import_playbook: ansible-gcp-configure-nodes.yml
+- import_playbook: ansible-k8s-install.yml
+- import_playbook: ansible-create-cluster.yml
+- import_playbook: ansible-workers-join.yml
+- import_playbook: ansible-start-deployment.yml
+- import_playbook: ansible-monitoring-deploy.yml

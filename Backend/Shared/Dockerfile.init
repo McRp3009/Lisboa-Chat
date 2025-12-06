@@ -1,0 +1,20 @@
+FROM python:3.11-slim
+
+WORKDIR /app
+
+# Install system dependencies needed for asyncpg and other packages
+RUN apt-get update && \
+    apt-get install -y gcc libpq-dev && \
+    rm -rf /var/lib/apt/lists/*
+
+# Install Python dependencies
+RUN pip install --no-cache-dir asyncpg aiohttp
+
+# Copy the Shared folder into the container
+COPY Shared/ Shared/
+
+# Set PYTHONPATH to ensure Shared modules are importable
+ENV PYTHONPATH=/app/Shared:$PYTHONPATH
+
+# Default command (can be overridden by service-specific commands)
+CMD ["python3"]

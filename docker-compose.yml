@@ -1,0 +1,162 @@
+services:
+  # ========== DATABASES ==========
+
+  postgres-auth:
+    image: postgres:13
+    container_name: auth-postgres
+    environment:
+      POSTGRES_USER: authuser
+      POSTGRES_PASSWORD: authpass
+      POSTGRES_DB: authdb
+    ports:
+      - "5433:5432"
+    volumes:
+      - postgres_auth_data:/var/lib/postgresql/data
+      - ./auth-init.sql:/docker-entrypoint-initdb.d/auth-init.sql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U authuser -d authdb"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+
+  postgres-chat:
+    image: postgres:13
+    container_name: chat-postgres
+    environment:
+      POSTGRES_USER: chatuser
+      POSTGRES_PASSWORD: chatpass
+      POSTGRES_DB: chatdb
+    ports:
+      - "5434:5432"
+    volumes:
+      - postgres_chat_data:/var/lib/postgresql/data
+      - ./chat-init.sql:/docker-entrypoint-initdb.d/chat-init.sql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U chatuser -d chatdb"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+
+  postgres-management:
+    image: postgres:13
+    container_name: management-postgres
+    environment:
+      POSTGRES_USER: mgmtuser
+      POSTGRES_PASSWORD: mgmtpass
+      POSTGRES_DB: mgmtdb
+    ports:
+      - "5435:5432"
+    volumes:
+      - postgres_management_data:/var/lib/postgresql/data
+      - ./management-init.sql:/docker-entrypoint-initdb.d/management-init.sql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U mgmtuser -d mgmtdb"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+
+  # ========== REDIS CACHE ==========
+
+  redis:
+    image: redis:7-alpine
+    container_name: chat-redis
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+
+  # ========== MICROSERVICES ==========
+
+  auth-service:
+    build:
+      context: ./Backend
+      dockerfile: auth-service/Dockerfile
+    container_name: auth-service
+    ports:
+      - "8001:8001"
+    environment:
+      - DATABASE_URL=postgresql://authuser:authpass@postgres-auth:5432/authdb
+      - PORT=8001
+    depends_on:
+      postgres-auth:
+        condition: service_healthy
+
+  chat-service:
+    build:
+      context: ./Backend
+      dockerfile: chat-service/Dockerfile
+    container_name: chat-service
+    ports:
+      - "8002:8002"
+    environment:
+      - DATABASE_URL=postgresql://chatuser:chatpass@postgres-chat:5432/chatdb
+      - REDIS_URL=redis://redis:6379
+      - PORT=8002
+      - AUTH_SERVICE_URL=http://auth-service:8001
+      - MANAGEMENT_SERVICE_URL=http://management-service:8003
+    depends_on:
+      postgres-chat:
+        condition: service_healthy
+      redis:
+        condition: service_started
+
+  management-service:
+    build:
+      context: ./Backend
+      dockerfile: management-service/Dockerfile
+    container_name: management-service
+    ports:
+      - "8003:8003"
+    environment:
+      - DATABASE_URL=postgresql://mgmtuser:mgmtpass@postgres-management:5432/mgmtdb
+      - REDIS_URL=redis://redis:6379
+      - PORT=8003
+      - AUTH_SERVICE_URL=http://auth-service:8001
+      - CHAT_SERVICE_URL=http://chat-service:8002
+    depends_on:
+      postgres-management:
+        condition: service_healthy
+      redis:
+        condition: service_started
+
+  # ========== API GATEWAY ==========
+
+  gateway:
+    build:
+      context: ./Backend
+      dockerfile: Gateway/Dockerfile
+    container_name: gateway
+    ports:
+      - "8000:8000"
+    environment:
+      - AUTH_SERVICE_URL=http://auth-service:8001
+      - CHAT_SERVICE_URL=http://chat-service:8002
+      - MANAGEMENT_SERVICE_URL=http://management-service:8003
+      - REDIS_URL=redis://redis:6379
+      - PORT=8000
+    depends_on:
+      - auth-service
+      - chat-service
+      - management-service
+
+  # ========== FRONTEND ==========
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    container_name: frontend
+    ports:
+      - "3000:80"
+    environment:
+      - REACT_APP_API_URL=http://localhost:8000
+    depends_on:
+      - gateway
+
+# ========== VOLUMES ==========
+
+volumes:
+  postgres_auth_data:
+  postgres_chat_data:
+  postgres_management_data:
+  redis_data:

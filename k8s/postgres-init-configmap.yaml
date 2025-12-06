@@ -1,0 +1,64 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+    name: postgres-init
+data:
+    init.sql: |
+        -- Create tables for the chat application
+        CREATE EXTENSION IF NOT EXISTS "uuid-ossp";
+
+        CREATE TABLE IF NOT EXISTS users (
+            id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+            username VARCHAR(255) UNIQUE NOT NULL,
+            password_hash VARCHAR(255) NOT NULL,
+            email VARCHAR(255) NOT NULL UNIQUE,
+            status VARCHAR(50) DEFAULT 'offline',
+            created_at TIMESTAMP DEFAULT NOW(),
+            last_seen TIMESTAMP
+        );
+
+        CREATE TABLE IF NOT EXISTS conversations (
+            id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+            type VARCHAR(10) NOT NULL CHECK (type IN ('dm', 'group')),
+            name VARCHAR(255),
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+        );
+
+        CREATE TABLE IF NOT EXISTS conversation_members (
+            conversation_id UUID REFERENCES conversations(id) ON DELETE CASCADE,
+            user_id UUID REFERENCES users(id) ON DELETE CASCADE,
+            joined_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            last_read_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            PRIMARY KEY (conversation_id, user_id)
+        );
+
+        CREATE TABLE IF NOT EXISTS conversation_messages (
+            id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+            conversation_id UUID REFERENCES conversations(id) ON DELETE CASCADE,
+            sender_id UUID REFERENCES users(id) NOT NULL,
+            content TEXT NOT NULL,
+            timestamp TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+        );
+
+        CREATE INDEX IF NOT EXISTS idx_messages_conversation_timestamp 
+        ON conversation_messages(conversation_id, timestamp DESC);
+
+        CREATE INDEX IF NOT EXISTS idx_conversation_members_user 
+        ON conversation_members(user_id);
+
+        CREATE OR REPLACE FUNCTION update_conversation_timestamp()
+        RETURNS TRIGGER AS $$
+        BEGIN
+            UPDATE conversations 
+            SET updated_at = NEW.timestamp 
+            WHERE id = NEW.conversation_id;
+            RETURN NEW;
+        END;
+        $$ LANGUAGE plpgsql;
+
+        DROP TRIGGER IF EXISTS update_conversation_on_message ON conversation_messages;
+        CREATE TRIGGER update_conversation_on_message
+            AFTER INSERT ON conversation_messages
+            FOR EACH ROW
+            EXECUTE FUNCTION update_conversation_timestamp();

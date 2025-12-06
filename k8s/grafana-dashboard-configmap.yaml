@@ -1,0 +1,238 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: grafana-dashboard-config
+  labels:
+    grafana_dashboard: "1"
+    app.kubernetes.io/name: grafana
+    app.kubernetes.io/instance: prometheus
+    app.kubernetes.io/component: grafana
+    app.kubernetes.io/part-of: kube-prometheus-stack
+data:
+  dashboard.json: |
+    {
+      "id": null,
+      "title": "Microservices & Databases Resource Dashboard",
+      "tags": ["microservices", "resources", "monitoring"],
+      "style": "dark",
+      "timezone": "browser",
+      "panels": [
+        {
+          "id": 101,
+          "title": "Auth Service CPU Usage",
+          "type": "graph",
+          "targets": [
+            {
+              "expr": "sum(rate(container_cpu_usage_seconds_total{namespace=\"default\", pod=~\"auth-service.*\"}[5m])) by (pod)",
+              "legendFormat": "{{pod}}"
+            }
+          ],
+          "yAxes": [
+            {"label": "CPU (cores)", "min": 0}
+          ],
+          "gridPos": {"h": 8, "w": 12, "x": 0, "y": 0}
+        },
+        {
+          "id": 102,
+          "title": "Auth Service Memory Usage",
+          "type": "graph",
+          "targets": [
+            {
+              "expr": "sum(container_memory_usage_bytes{namespace=\"default\", pod=~\"auth-service.*\"}) by (pod) / 1024 / 1024",
+              "legendFormat": "{{pod}}"
+            }
+          ],
+          "yAxes": [
+            {"label": "Memory (MB)", "min": 0}
+          ],
+          "gridPos": {"h": 8, "w": 12, "x": 12, "y": 0}
+        },
+        {
+          "id": 103,
+          "title": "Chat Service CPU Usage",
+          "type": "graph",
+          "targets": [
+            {
+              "expr": "sum(rate(container_cpu_usage_seconds_total{namespace=\"default\", pod=~\"chat-service.*\"}[5m])) by (pod)",
+              "legendFormat": "{{pod}}"
+            }
+          ],
+          "yAxes": [
+            {"label": "CPU (cores)", "min": 0}
+          ],
+          "gridPos": {"h": 8, "w": 12, "x": 0, "y": 8}
+        },
+        {
+          "id": 104,
+          "title": "Chat Service Memory Usage",
+          "type": "graph",
+          "targets": [
+            {
+              "expr": "sum(container_memory_usage_bytes{namespace=\"default\", pod=~\"chat-service.*\"}) by (pod) / 1024 / 1024",
+              "legendFormat": "{{pod}}"
+            }
+          ],
+          "yAxes": [
+            {"label": "Memory (MB)", "min": 0}
+          ],
+          "gridPos": {"h": 8, "w": 12, "x": 12, "y": 8}
+        },
+        {
+          "id": 105,
+          "title": "Gateway CPU Usage",
+          "type": "graph",
+          "targets": [
+            {
+              "expr": "sum(rate(container_cpu_usage_seconds_total{namespace=\"default\", pod=~\"gateway.*\"}[5m])) by (pod)",
+              "legendFormat": "{{pod}}"
+            }
+          ],
+          "yAxes": [
+            {"label": "CPU (cores)", "min": 0}
+          ],
+          "gridPos": {"h": 8, "w": 12, "x": 0, "y": 16}
+        },
+        {
+          "id": 106,
+          "title": "Gateway Memory Usage",
+          "type": "graph",
+          "targets": [
+            {
+              "expr": "sum(container_memory_usage_bytes{namespace=\"default\", pod=~\"gateway.*\"}) by (pod) / 1024 / 1024",
+              "legendFormat": "{{pod}}"
+            }
+          ],
+          "yAxes": [
+            {"label": "Memory (MB)", "min": 0}
+          ],
+          "gridPos": {"h": 8, "w": 12, "x": 12, "y": 16}
+        },
+        {
+          "id": 107,
+          "title": "Management Service CPU Usage",
+          "type": "graph",
+          "targets": [
+            {
+              "expr": "sum(rate(container_cpu_usage_seconds_total{namespace=\"default\", pod=~\"management-service.*\"}[5m])) by (pod)",
+              "legendFormat": "{{pod}}"
+            }
+          ],
+          "yAxes": [
+            {"label": "CPU (cores)", "min": 0}
+          ],
+          "gridPos": {"h": 8, "w": 12, "x": 0, "y": 24}
+        },
+        {
+          "id": 108,
+          "title": "Management Service Memory Usage",
+          "type": "graph",
+          "targets": [
+            {
+              "expr": "sum(container_memory_usage_bytes{namespace=\"default\", pod=~\"management-service.*\"}) by (pod) / 1024 / 1024",
+              "legendFormat": "{{pod}}"
+            }
+          ],
+          "yAxes": [
+            {"label": "Memory (MB)", "min": 0}
+          ],
+          "gridPos": {"h": 8, "w": 12, "x": 12, "y": 24}
+        },
+        {
+          "id": 109,
+          "title": "Frontend CPU Usage",
+          "type": "graph",
+          "targets": [
+            {
+              "expr": "sum(rate(container_cpu_usage_seconds_total{namespace=\"default\", pod=~\"frontend.*\"}[5m])) by (pod)",
+              "legendFormat": "{{pod}}"
+            }
+          ],
+          "yAxes": [
+            {"label": "CPU (cores)", "min": 0}
+          ],
+          "gridPos": {"h": 8, "w": 12, "x": 0, "y": 32}
+        },
+        {
+          "id": 110,
+          "title": "Frontend Memory Usage",
+          "type": "graph",
+          "targets": [
+            {
+              "expr": "sum(container_memory_usage_bytes{namespace=\"default\", pod=~\"frontend.*\"}) by (pod) / 1024 / 1024",
+              "legendFormat": "{{pod}}"
+            }
+          ],
+          "yAxes": [
+            {"label": "Memory (MB)", "min": 0}
+          ],
+          "gridPos": {"h": 8, "w": 12, "x": 12, "y": 32}
+        },
+        {
+          "id": 111,
+          "title": "Postgres CPU Usage",
+          "type": "graph",
+          "targets": [
+            {
+              "expr": "sum(rate(container_cpu_usage_seconds_total{namespace=\"default\", pod=~\".*postgres.*\"}[5m])) by (pod)",
+              "legendFormat": "{{pod}}"
+            }
+          ],
+          "yAxes": [
+            {"label": "CPU (cores)", "min": 0}
+          ],
+          "gridPos": {"h": 8, "w": 12, "x": 0, "y": 40}
+        },
+        {
+          "id": 112,
+          "title": "Postgres Memory Usage",
+          "type": "graph",
+          "targets": [
+            {
+              "expr": "sum(container_memory_usage_bytes{namespace=\"default\", pod=~\".*postgres.*\"}) by (pod) / 1024 / 1024",
+              "legendFormat": "{{pod}}"
+            }
+          ],
+          "yAxes": [
+            {"label": "Memory (MB)", "min": 0}
+          ],
+          "gridPos": {"h": 8, "w": 12, "x": 12, "y": 40}
+        },
+        {
+          "id": 113,
+          "title": "Redis CPU Usage",
+          "type": "graph",
+          "targets": [
+            {
+              "expr": "sum(rate(container_cpu_usage_seconds_total{namespace=\"default\", pod=~\"redis.*\"}[5m])) by (pod)",
+              "legendFormat": "{{pod}}"
+            }
+          ],
+          "yAxes": [
+            {"label": "CPU (cores)", "min": 0}
+          ],
+          "gridPos": {"h": 8, "w": 12, "x": 0, "y": 48}
+        },
+        {
+          "id": 114,
+          "title": "Redis Memory Usage",
+          "type": "graph",
+          "targets": [
+            {
+              "expr": "sum(container_memory_usage_bytes{namespace=\"default\", pod=~\"redis.*\"}) by (pod) / 1024 / 1024",
+              "legendFormat": "{{pod}}"
+            }
+          ],
+          "yAxes": [
+            {"label": "Memory (MB)", "min": 0}
+          ],
+          "gridPos": {"h": 8, "w": 12, "x": 12, "y": 48}
+        }
+      ],
+      "time": {
+        "from": "now-1h",
+        "to": "now"
+      },
+      "refresh": "30s",
+      "schemaVersion": 27,
+      "version": 1
+    }

@@ -1,0 +1,9 @@
+---
+- name: Delete deployment from master node
+  hosts: master
+  become: true
+  become_user: root
+  become_method: ansible.builtin.sudo
+  tasks:
+    - name: Delete deployment
+      command: sudo kubectl delete -f /home/ubuntu/deployment.yaml

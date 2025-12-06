@@ -1,0 +1,98 @@
+# === GitLab connection ===
+gitlabUrl: "https://gitlab.rnl.tecnico.ulisboa.pt/"
+
+# --- Reference the secret instead of storing the token inline ---
+secrets:
+  - name: gitlab-runner-secret
+    keys:
+      - runner-token
+
+# === Runner behavior ===
+runners:
+  name: "chat-app-k8s-runner"
+  executor: "kubernetes"
+
+  # Allow running jobs without tags
+  runUntagged: true
+  locked: false
+
+  privileged: false
+
+  image: alpine:latest
+
+  # Concurrency and log limits
+  requestConcurrency: 5
+  outputLimit: 4096
+
+  # --- Kubernetes executor-specific settings ---
+  kubernetes:
+    imagePullPolicy: IfNotPresent
+    namespace: default
+    resources:
+      requests:
+        cpu: 100m
+        memory: 128Mi
+      limits:
+        cpu: 500m
+        memory: 512Mi
+
+  config: |
+    [[runners]]
+      executor = "kubernetes"
+      [runners.kubernetes]
+        service_account = "gitlab-runner-sa"
+        namespace = "default"
+        image_pull_policy = "IfNotPresent"
+
+# === RBAC configuration ===
+rbac:
+  create: true
+  serviceAccountName: gitlab-runner-sa
+  rules:
+    - apiGroups: [""]
+      resources:
+        - pods
+        - pods/exec
+        - pods/attach
+        - pods/log
+        - pods/status
+        - services
+        - configmaps
+        - secrets
+      verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
+    - apiGroups: ["apps"]
+      resources:
+        - deployments
+        - replicasets
+      verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
+    - apiGroups: ["monitoring.coreos.com"]
+      resources:
+        - servicemonitors
+      verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
+
+# === Service account ===
+serviceAccount:
+  create: true
+  name: gitlab-runner-sa
+
+# === Resource requests/limits for the runner pod itself ===
+resources:
+  requests:
+    cpu: 100m
+    memory: 128Mi
+  limits:
+    cpu: 500m
+    memory: 512Mi
+
+# === Node affinity to avoid DB nodes ===
+affinity:
+  nodeAffinity:
+    requiredDuringSchedulingIgnoredDuringExecution:
+      nodeSelectorTerms:
+        - matchExpressions:
+            - key: dedicated
+              operator: NotIn
+              values:
+                - authdb
+                - chatdb
+                - managementdb
